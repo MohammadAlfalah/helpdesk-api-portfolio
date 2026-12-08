@@ -67,7 +67,9 @@ public class TicketsApiTests : IClassFixture<HelpDeskApiFactory>
         await _factory.PauseDatabaseAsync();
         try
         {
+            var probeTime = System.Diagnostics.Stopwatch.StartNew();
             var readiness = await client.GetAsync("/health");
+            Assert.True(probeTime.Elapsed < TimeSpan.FromSeconds(15), "Readiness must fail promptly for a stalled database.");
             Assert.Equal(HttpStatusCode.ServiceUnavailable, readiness.StatusCode);
             Assert.Equal("Unhealthy", await readiness.Content.ReadAsStringAsync());
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
