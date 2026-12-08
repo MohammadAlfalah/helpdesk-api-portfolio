@@ -64,7 +64,7 @@ public class TicketsApiTests : IClassFixture<HelpDeskApiFactory>
     {
         using var client = _factory.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
-        await _factory.StopDatabaseAsync();
+        await _factory.PauseDatabaseAsync();
         try
         {
             var readiness = await client.GetAsync("/health");
@@ -74,9 +74,9 @@ public class TicketsApiTests : IClassFixture<HelpDeskApiFactory>
         }
         finally
         {
-            await _factory.StartDatabaseAsync();
+            await _factory.ResumeDatabaseAsync();
         }
-        // Container startup and pooled socket recovery are asynchronous. Require recovery
+        // Pooled socket recovery is asynchronous. Require recovery
         // within a bounded window, as Render does with successive readiness probes.
         var deadline = DateTime.UtcNow.AddSeconds(30);
         HttpStatusCode recovered;
