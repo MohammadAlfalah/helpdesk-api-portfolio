@@ -1,32 +1,48 @@
-using System.Text;
+using Npgsql;
 
 namespace HelpDesk.Api.Data;
 
-/// <summary>
-/// Translates a <c>postgres://user:pass@host:port/db</c> URL (the form Render,
-/// Heroku and Fly inject as DATABASE_URL) into an Npgsql key/value connection string.
-/// </summary>
+/// <summary>Converts a PostgreSQL URL without interpolating credentials into connection-string syntax.</summary>
 public static class DatabaseUrl
 {
     public static string? ToNpgsql(string? url)
     {
         if (string.IsNullOrWhiteSpace(url)) return null;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("postgres" or "postgresql")
+            || string.IsNullOrWhiteSpace(uri.Host)
+            || uri.AbsolutePath.Trim('/') is "")
+            throw new ArgumentException("DATABASE_URL must be an absolute PostgreSQL URL with a database name.");
 
-        var uri = new Uri(url);
         var userInfo = uri.UserInfo.Split(':', 2);
-        var database = uri.AbsolutePath.TrimStart('/');
-
-        var sb = new StringBuilder();
-        sb.Append($"Host={uri.Host};");
-        sb.Append($"Port={(uri.Port > 0 ? uri.Port : 5432)};");
-        sb.Append($"Database={database};");
-        sb.Append($"Username={Uri.UnescapeDataString(userInfo[0])};");
+        var connection = new NpgsqlConnectionStringBuilder
+        {
+            Host = uri.Host,
+            Port = uri.Port > 0 ? uri.Port : 5432,
+            Database = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/')),
+            Username = Uri.UnescapeDataString(userInfo[0]),
+            SslMode = SslMode.Prefer
+        };
         if (userInfo.Length > 1)
-            sb.Append($"Password={Uri.UnescapeDataString(userInfo[1])};");
+            connection.Password = Uri.UnescapeDataString(userInfo[1]);
 
-        // "Prefer" uses SSL when the server offers it (managed hosts like Render)
-        // and falls back to plaintext for internal/local connections that don't.
-        sb.Append("SSL Mode=Prefer;Trust Server Certificate=true;");
-        return sb.ToString();
+        foreach (var parameter in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var pair = parameter.Split('=', 2);
+            if (!Uri.UnescapeDataString(pair[0]).Equals("sslmode", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var value = pair.Length > 1 ? Uri.UnescapeDataString(pair[1]).ToLowerInvariant() : "";
+            connection.SslMode = value switch
+            {
+                "disable" => SslMode.Disable,
+                "allow" => SslMode.Allow,
+                "prefer" => SslMode.Prefer,
+                "require" => SslMode.Require,
+                "verify-ca" => SslMode.VerifyCA,
+                "verify-full" => SslMode.VerifyFull,
+                _ => throw new ArgumentException("DATABASE_URL has an unsupported sslmode.")
+            };
+        }
+        return connection.ConnectionString;
     }
 }

@@ -4,6 +4,7 @@ using HelpDesk.Api.Auth;
 using HelpDesk.Api.Background;
 using HelpDesk.Api.Data;
 using HelpDesk.Api.Models;
+using HelpDesk.Api.Health;
 using HelpDesk.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.StaticFiles;
@@ -25,6 +26,8 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
     ?? DatabaseUrl.ToNpgsql(Environment.GetEnvironmentVariable("DATABASE_URL"))
     ?? "Host=localhost;Port=5432;Database=helpdesk;Username=postgres;Password=postgres";
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddHealthChecks()
+    .AddCheck<PostgresHealthCheck>("postgres", timeout: TimeSpan.FromSeconds(5));
 
 // ---- Options ----
 var slaOptions = builder.Configuration.GetSection("Sla").Get<SlaOptions>() ?? new SlaOptions();
@@ -122,7 +125,9 @@ app.UseSwaggerUI();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
+// Readiness includes the dependency needed by every authenticated workflow.
+app.MapHealthChecks("/health").AllowAnonymous();
+app.MapGet("/health/live", () => Results.Ok(new { status = "alive" })).AllowAnonymous();
 app.MapFallbackToFile("index.html");          // serve the console for non-API routes
 
 app.Run();

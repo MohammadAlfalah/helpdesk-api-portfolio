@@ -60,6 +60,27 @@ public class TicketsApiTests : IClassFixture<HelpDeskApiFactory>
     // ---- tests ----
 
     [Fact]
+    public async Task Readiness_detects_database_outage_while_liveness_stays_available()
+    {
+        using var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
+        await _factory.StopDatabaseAsync();
+        try
+        {
+            var readiness = await client.GetAsync("/health");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, readiness.StatusCode);
+            Assert.Equal("Unhealthy", await readiness.Content.ReadAsStringAsync());
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
+        }
+        finally
+        {
+            await _factory.StartDatabaseAsync();
+        }
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
+    }
+
+
+    [Fact]
     public async Task Unauthenticated_request_is_rejected()
     {
         var client = _factory.CreateClient();
