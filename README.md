@@ -37,7 +37,7 @@ The front end is React + Babel running in the browser with no build step, styled
 - **REST done properly** — resource routes, correct status codes (`201` + `Location`, `204`, `403`, `404`, `409`), DTOs, model validation, and RFC 7807 `ProblemDetails` error bodies.
 - **Pagination, filtering, search and sorting** on the ticket list, with paging metadata in the body and an `X-Pagination` header.
 - **Tests** — 19 unit tests on in-memory SQLite, plus 6 integration tests that hit the real HTTP API against a PostgreSQL container via Testcontainers (including a check that one customer can't reach another's tickets at the HTTP layer).
-- **CI + deploy** — GitHub Actions builds, tests, and builds the Docker image on every push; a `render.yaml` Blueprint provisions the API and a free Postgres in one go.
+- **CI + deploy** — GitHub Actions builds, tests, and builds the Docker image on every push; a `render.yaml` Blueprint provisions the API and accepts an existing PostgreSQL connection.
 
 ## Stack
 
@@ -137,7 +137,11 @@ Unit tests run on in-memory SQLite and need nothing extra. The integration tests
 
 ## Deploying your own
 
-`render.yaml` is a Render Blueprint: on [dashboard.render.com](https://dashboard.render.com) pick **New ▸ Blueprint** against this repo and it provisions the Docker service plus a free Postgres, generates a JWT signing key, and wires the connection string in. Public Swagger ends up at `https://<your-service>.onrender.com/swagger`. Note that Render's free Postgres is deleted ~30 days after creation — fine for a demo, bump to a paid plan for anything you want to keep.
+`render.yaml` provisions only the free Docker web service and generates a JWT signing key. Supply `DATABASE_URL` from an existing durable PostgreSQL service as a Render secret, using a direct endpoint and `sslmode=verify-full` for an external database. This Blueprint creates no database and selects no paid plan. Render's expiring free PostgreSQL database is unsuitable for a portfolio that must remain available. When updating an existing Blueprint, review the resource diff and retain any existing database until backups and migration are verified.
+
+`/health` is readiness: it checks PostgreSQL and returns HTTP 503 when unavailable. `/health/live` checks only the process. Render uses `/health` so a running process with a failed database is not advertised as healthy. Startup migrations still fail if the database is unavailable; exceptions are not hidden. Free web instances can sleep and take over 50 seconds to wake. Verify the full sign-in and ticket workflow before a demo; a dashboard “Running” label alone is insufficient.
+
+See [the incident report](docs/reliability-2026-12-08.md) for the diagnosed deployment failure and recovery requirements.
 
 Supply a fresh signing key through `Jwt__Key` locally, through `JWT_KEY` in `.env` for Compose, or through the managed Render secret. The app requires at least 32 bytes. Keep the supplied demo accounts confined to local testing.
 

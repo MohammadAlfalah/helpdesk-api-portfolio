@@ -60,6 +60,40 @@ public class TicketsApiTests : IClassFixture<HelpDeskApiFactory>
     // ---- tests ----
 
     [Fact]
+    public async Task Readiness_detects_database_outage_while_liveness_stays_available()
+    {
+        using var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
+        await _factory.PauseDatabaseAsync();
+        try
+        {
+            var probeTime = System.Diagnostics.Stopwatch.StartNew();
+            var readiness = await client.GetAsync("/health");
+            Assert.True(probeTime.Elapsed < TimeSpan.FromSeconds(15), "Readiness must fail promptly for a stalled database.");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, readiness.StatusCode);
+            Assert.Equal("Unhealthy", await readiness.Content.ReadAsStringAsync());
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
+        }
+        finally
+        {
+            await _factory.ResumeDatabaseAsync();
+        }
+        // Pooled socket recovery is asynchronous. Require recovery
+        // within a bounded window, as Render does with successive readiness probes.
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        HttpStatusCode recovered;
+        do
+        {
+            using var response = await client.GetAsync("/health");
+            recovered = response.StatusCode;
+            if (recovered == HttpStatusCode.OK) break;
+            await Task.Delay(250);
+        } while (DateTime.UtcNow < deadline);
+        Assert.Equal(HttpStatusCode.OK, recovered);
+    }
+
+
+    [Fact]
     public async Task Unauthenticated_request_is_rejected()
     {
         var client = _factory.CreateClient();

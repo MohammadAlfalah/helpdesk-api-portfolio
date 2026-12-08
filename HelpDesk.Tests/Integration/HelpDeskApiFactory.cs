@@ -22,6 +22,9 @@ public class HelpDeskApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         .WithImage("postgres:16-alpine")
         .Build();
 
+    public Task PauseDatabaseAsync() => _db.PauseAsync();
+    public Task ResumeDatabaseAsync() => _db.UnpauseAsync();
+
     public async Task InitializeAsync()
     {
         await _db.StartAsync();
