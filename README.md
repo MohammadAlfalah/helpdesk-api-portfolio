@@ -36,7 +36,7 @@ The front end is React + Babel running in the browser with no build step, styled
 - **SLA escalation background job** — a hosted `BackgroundService` periodically finds open tickets past their SLA due time, flags them as escalated, and bumps their priority a level.
 - **REST done properly** — resource routes, correct status codes (`201` + `Location`, `204`, `403`, `404`, `409`), DTOs, model validation, and RFC 7807 `ProblemDetails` error bodies.
 - **Pagination, filtering, search and sorting** on the ticket list, with paging metadata in the body and an `X-Pagination` header.
-- **Tests** — 19 unit tests on in-memory SQLite, plus 6 integration tests that hit the real HTTP API against a PostgreSQL container via Testcontainers (including a check that one customer can't reach another's tickets at the HTTP layer).
+- **Tests** — 35 unit and integration cases covering business rules on in-memory SQLite, safe database URL parsing, and the real HTTP API against a PostgreSQL container via Testcontainers. They include cross-customer isolation and database outage/recovery with prompt readiness failure.
 - **CI + deploy** — GitHub Actions builds, tests, and builds the Docker image on every push; a `render.yaml` Blueprint provisions the API and accepts an existing PostgreSQL connection.
 
 ## Stack
